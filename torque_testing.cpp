@@ -41,11 +41,14 @@ int main(int argc, char** argv)
     // ==========================================
     constexpr mab::canId_t MD_ID              = 100;
     constexpr float        ROD_LEN_M          = 0.150f;
+    constexpr float        ROD_MASS_KG        = 0.0448f;
+    constexpr float        ROD_CG_M           = 0.075f;
     constexpr float        GRAVITY            = 9.81f;
     constexpr float        TARGET_SPEED_DEG_S = 2.5f;
-    constexpr float        WINDOW_DEG         = 10.0f;
+    constexpr float        SWEEP_MIN_DEG      = -60.0f;
+    constexpr float        SWEEP_MAX_DEG      = 0.0f;
 
-    constexpr float RESTING_POS_RAD = 1.5708f;
+    constexpr float RESTING_POS_RAD = 0.0f;
     constexpr float FF_DIR = -1.0f;
 
     // ==========================================
@@ -70,9 +73,9 @@ int main(int argc, char** argv)
         return EXIT_FAILURE;
     }
 
-    md.setCurrentLimit(10.0f);
-    md.setMaxTorque(2.0f);
-    md.setImpedanceParams(5.0f, 0.1f);
+    md.setCurrentLimit(4.8f);
+    md.setMaxTorque(1.67f);
+    //md.setImpedanceParams(0.5f, 0.1f);
 
     // ==========================================
     // PRE-FLIGHT CALIBRATION
@@ -150,15 +153,18 @@ int main(int argc, char** argv)
             auto startTime = std::chrono::steady_clock::now();
             auto lastTime  = startTime;
 
-            float targetPosRad = 0.0f;
+            float minRad       = deg2rad(SWEEP_MIN_DEG);
+            float maxRad       = deg2rad(SWEEP_MAX_DEG);
+            float targetPosRad = maxRad;
             float speedRadS    = deg2rad(TARGET_SPEED_DEG_S);
-            float limitRad     = deg2rad(WINDOW_DEG);
-            int   direction    = 1;
+            int   direction    = -1;
 
-            float totalDistanceToTravel = 8.0f * limitRad;
+            float sweepRange            = maxRad - minRad;
+            float totalDistanceToTravel = 4.0f * sweepRange;
             float distanceTraveled      = 0.0f;
 
-            std::cout << "Sweeping through +/- " << WINDOW_DEG << " degrees...\n";
+            std::cout << "Sweeping from " << SWEEP_MIN_DEG << " to " << SWEEP_MAX_DEG
+                      << " degrees...\n";
 
             while (distanceTraveled < totalDistanceToTravel)
             {
@@ -171,24 +177,29 @@ int main(int argc, char** argv)
                 targetPosRad += step;
                 distanceTraveled += std::abs(step);
 
-                if (targetPosRad > limitRad)
+                if (targetPosRad > maxRad)
                 {
-                    targetPosRad = limitRad;
+                    targetPosRad = maxRad;
                     direction    = -1;
                 }
-                else if (targetPosRad < -limitRad)
+                else if (targetPosRad < minRad)
                 {
-                    targetPosRad = -limitRad;
+                    targetPosRad = minRad;
                     direction    = 1;
                 }
 
                 float currentPos    = md.getPosition().first;
                 float currentVel    = md.getVelocity().first;
-                float currentTorque = md.getTorque().first;
-                float refTorque = FF_DIR * MASS_KG * GRAVITY * ROD_LEN_M * std::cos(targetPosRad);
+                
+                constexpr float KT = 1.0f;
+                constexpr float KT_SCALE = 1.0f / KT;
+                float currentTorque = md.getTorque().first * KT_SCALE;
+                float weightTorque = MASS_KG * GRAVITY * ROD_LEN_M;
+                float rodTorque    = ROD_MASS_KG * GRAVITY * ROD_CG_M;
+                float refTorque    = FF_DIR * (weightTorque + rodTorque) * std::cos(targetPosRad);
 
                 md.setTargetPosition(targetPosRad);
-                md.setTargetTorque(refTorque);
+                md.setTargetTorque(refTorque * KT);
 
                 csvFile << std::fixed << std::setprecision(6) << elapsedTime << "," << targetPosRad
                         << "," << currentPos << "," << currentVel << "," << currentTorque << ","
