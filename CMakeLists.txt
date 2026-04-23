@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_subdirectory(CANdle-SDK)
 
-foreach(src torque_measurement torque_testing)
+foreach(src demo measure verification_feedback verification_rotate verification_torque)
     add_executable(${src} ${src}.cpp)
     target_include_directories(${src} PRIVATE
         CANdle-SDK/candlelib/include

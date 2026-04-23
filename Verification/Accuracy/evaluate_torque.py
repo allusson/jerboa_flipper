@@ -38,6 +38,9 @@ def main():
     print("=========================================================================================")
     print(" QUASI-STATIC TORQUE ACCURACY VERIFICATION REPORT")
     print("=========================================================================================")
+    print(" Requirement: Calculated torque should be within 0.01 Nm of measured torque.")
+    print(" Presented with mean error, standard deviation and 95% confidence interval as a scatter plot.")
+    print("-----------------------------------------------------------------------------------------")
     print(f"{'Mass (g)':<10} | {'Trials':<8} | {'Mean MAE (Nm)':<15} | {'Std Dev (Nm)':<12} | {'95% CI (Nm)':<15} | {'Result'}")
     print("-" * 89)
 
@@ -86,7 +89,7 @@ def main():
             if trial_errors:
                 trial_maes.append(sum(trial_errors) / len(trial_errors))
 
-        plot_data[mass] = {'t_est': all_t_est, 't_ref': all_t_ref}
+        plot_data[mass] = {'t_est': all_t_est, 't_ref': all_t_ref, 'trial_maes': trial_maes}
 
         # Calculate statistics across the n trials
         if n_trials == 0 or not trial_maes:
@@ -121,31 +124,27 @@ def main():
     print("=========================================================================================\n")
 
     # ==========================================
-    # GENERATE SCATTER PLOT
+    # GENERATE SCATTER PLOT 1: Estimated vs Reference Torque
     # ==========================================
-    print("Generating scatter plot...")
+    print("Generating estimated vs. reference torque scatter plot...")
     plt.figure(figsize=(10, 8))
-    
-    # Track min and max for the y=x perfect agreement line
+
     global_min = float('inf')
     global_max = float('-inf')
 
-    # Plot each weight condition as a different color
     for mass, data in plot_data.items():
         t_est = data['t_est']
         t_ref = data['t_ref']
-        
+
         if not t_est:
             continue
-            
+
         plt.scatter(t_ref, t_est, alpha=0.5, label=f'{mass}g Load', s=10)
-        
+
         global_min = min(global_min, min(t_ref), min(t_est))
         global_max = max(global_max, max(t_ref), max(t_est))
 
-    # Add the line of perfect agreement (y = x)
     if global_min != float('inf'):
-        # Add a little padding to the line
         pad = (global_max - global_min) * 0.05
         line_vals = [global_min - pad, global_max + pad]
         plt.plot(line_vals, line_vals, 'k--', linewidth=2, label='Perfect Agreement (y=x)')
@@ -155,10 +154,59 @@ def main():
     plt.ylabel('Estimated Motor Torque $T_{est}$ (Nm)', fontsize=12)
     plt.legend(loc='best')
     plt.grid(True, linestyle=':', alpha=0.7)
-    
-    # Save the plot and show it
     plt.savefig('torque_verification_plot.png', dpi=300, bbox_inches='tight')
-    print("Plot saved as 'torque_verification_plot.png'. Close the plot window to exit.")
+    print("Plot saved as 'torque_verification_plot.png'.")
+
+    # ==========================================
+    # GENERATE SCATTER PLOT 2: Mean error, std dev, 95% CI per load
+    # ==========================================
+    print("Generating mean error scatter plot...")
+    plt.figure(figsize=(10, 8))
+
+    masses = []
+    mean_errors = []
+    std_devs = []
+    ci_half_widths = []
+
+    for mass in sorted(plot_data.keys()):
+        trial_maes = plot_data[mass]['trial_maes']
+        if not trial_maes:
+            continue
+        n = len(trial_maes)
+        mean_err = sum(trial_maes) / n
+        if n > 1:
+            sd = statistics.stdev(trial_maes)
+            ci = z_score * (sd / math.sqrt(n))
+        else:
+            sd = 0.0
+            ci = 0.0
+        masses.append(mass)
+        mean_errors.append(mean_err)
+        std_devs.append(sd)
+        ci_half_widths.append(ci)
+
+    # Scatter mean errors with std dev and 95% CI as error bars
+    plt.errorbar(masses, mean_errors, yerr=std_devs, fmt='none',
+                 ecolor='tab:orange', elinewidth=2, capsize=8,
+                 label='Std Dev')
+    plt.errorbar(masses, mean_errors, yerr=ci_half_widths, fmt='none',
+                 ecolor='tab:blue', elinewidth=2, capsize=14,
+                 label='95% Confidence Interval')
+    plt.scatter(masses, mean_errors, color='black', zorder=5,
+                label='Mean Absolute Error')
+
+    # Requirement limit line
+    plt.axhline(y=0.01, color='red', linestyle='--', linewidth=1.5,
+                label='0.01 Nm Requirement')
+
+    plt.title('Torque Accuracy: Mean Error with Std Dev and 95% CI per Load', fontsize=14)
+    plt.xlabel('Load Mass (g)', fontsize=12)
+    plt.ylabel('Absolute Error |$T_{est} - T_{ref}$| (Nm)', fontsize=12)
+    plt.legend(loc='best')
+    plt.grid(True, linestyle=':', alpha=0.7)
+
+    plt.savefig('torque_error_plot.png', dpi=300, bbox_inches='tight')
+    print("Plot saved as 'torque_error_plot.png'. Close the plot windows to exit.")
     plt.show()
 
 if __name__ == "__main__":

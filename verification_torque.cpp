@@ -75,7 +75,6 @@ int main(int argc, char** argv)
 
     md.setCurrentLimit(4.8f);
     md.setMaxTorque(1.67f);
-    //md.setImpedanceParams(0.5f, 0.1f);
 
     // ==========================================
     // PRE-FLIGHT CALIBRATION
@@ -87,7 +86,7 @@ int main(int argc, char** argv)
     std::cout << "=================================================\n\n";
     std::cout << "ACTION REQUIRED:\n";
     std::cout << "1. Mount the rod and weight to the motor.\n";
-    std::cout << "2. Manually hold the rod so it is PERFECTLY HORIZONTAL.\n";
+    std::cout << "2. Make sure the rod is PERFECTLY HORIZONTAL.\n";
     std::cout << "3. Press ENTER to zero the drive and begin the study...\n";
     std::cin.get();
 
